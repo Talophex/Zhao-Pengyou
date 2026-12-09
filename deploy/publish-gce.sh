@@ -1,82 +1,107 @@
 #!/usr/bin/env bash
-# Publish the static site to an Ubuntu VM on Google Compute Engine.
-# Requires the gcloud CLI and permission to create VMs in GCP_PROJECT.
+# Copy the static site onto an existing Google Compute Engine instance.
+# The instance must already exist. This script does not create one.
 set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+WEB_ROOT="${WEB_ROOT:-/var/www/html}"
+
+package_site() {
+  local staging="$1"
+  mkdir -p "$staging/site/Main" "$staging/site/Mobile"
+  cp "$ROOT/index.html" "$ROOT/statistics.html" "$ROOT/styles.css" "$staging/site/"
+  cp "$ROOT/Main/"* "$staging/site/Main/"
+  cp "$ROOT/Mobile/"* "$staging/site/Mobile/"
+  tar -C "$staging/site" -czf "$staging/zhao-pengyou-site.tgz" .
+}
+
+if [[ "${PUBLISH_DRY_RUN:-}" == 1 ]]; then
+  staging="$(mktemp -d)"
+  trap 'rm -rf "$staging"' EXIT
+  package_site "$staging"
+  tar -tzf "$staging/zhao-pengyou-site.tgz"
+  exit 0
+fi
 
 if [[ -z "${GCP_PROJECT:-}" ]]; then
   echo "Set GCP_PROJECT to your Google Cloud project id." >&2
   exit 1
 fi
 
-ZONE="${GCE_ZONE:-us-west1-b}"
-INSTANCE="${GCE_INSTANCE:-zhao-pengyou}"
-MACHINE="${GCE_MACHINE:-e2-micro}"
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-
-gcloud services enable compute.googleapis.com --project="$GCP_PROJECT"
-
-if ! gcloud compute firewall-rules describe default-allow-http --project="$GCP_PROJECT" >/dev/null 2>&1 \
-  && ! gcloud compute firewall-rules describe zhao-pengyou-allow-http --project="$GCP_PROJECT" >/dev/null 2>&1; then
-  gcloud compute firewall-rules create zhao-pengyou-allow-http \
-    --project="$GCP_PROJECT" \
-    --network=default \
-    --direction=INGRESS \
-    --action=ALLOW \
-    --rules=tcp:80 \
-    --target-tags=http-server \
-    --source-ranges=0.0.0.0/0
+if ! command -v gcloud >/dev/null 2>&1; then
+  echo "Install the gcloud CLI and run gcloud auth login." >&2
+  exit 1
 fi
 
-if ! gcloud compute instances describe "$INSTANCE" --zone="$ZONE" --project="$GCP_PROJECT" >/dev/null 2>&1; then
-  echo "Creating ${INSTANCE} (${MACHINE}) in ${ZONE}. This VM is billed to ${GCP_PROJECT}."
-  gcloud compute instances create "$INSTANCE" \
-    --project="$GCP_PROJECT" \
-    --zone="$ZONE" \
-    --machine-type="$MACHINE" \
-    --image-family=ubuntu-2404-lts \
-    --image-project=ubuntu-os-cloud \
-    --tags=http-server \
-    --boot-disk-size=10GB
+list="$(gcloud compute instances list \
+  --project="$GCP_PROJECT" \
+  --format="value(name,zone.basename(),status)")"
+
+matches=()
+while IFS=$'\t' read -r name zone status; do
+  [[ -z "$name" ]] && continue
+  if [[ -n "${GCE_INSTANCE:-}" && "$name" != "$GCE_INSTANCE" ]]; then
+    continue
+  fi
+  if [[ -n "${GCE_ZONE:-}" && "$zone" != "$GCE_ZONE" ]]; then
+    continue
+  fi
+  matches+=("${name}"$'\t'"${zone}"$'\t'"${status}")
+done <<< "$list"
+
+if [[ ${#matches[@]} -eq 0 ]]; then
+  echo "No Compute Engine instance in project ${GCP_PROJECT} matched." >&2
+  if [[ -n "$list" ]]; then
+    echo "Instances:" >&2
+    printf '%s\n' "$list" >&2
+  fi
+  exit 1
 fi
+
+if [[ ${#matches[@]} -gt 1 ]]; then
+  echo "Set GCE_INSTANCE to the instance that should serve the site:" >&2
+  printf '%s\n' "${matches[@]}" >&2
+  exit 1
+fi
+
+IFS=$'\t' read -r INSTANCE ZONE STATUS <<< "${matches[0]}"
+if [[ "$STATUS" != "RUNNING" ]]; then
+  echo "Instance ${INSTANCE} in ${ZONE} is ${STATUS}. Start it, then run this script again." >&2
+  exit 1
+fi
+
+echo "Publishing to ${INSTANCE} in ${ZONE}."
+
+staging="$(mktemp -d)"
+trap 'rm -rf "$staging"' EXIT
+package_site "$staging"
 
 ready=0
-for _ in 1 2 3 4 5 6 7 8 9 10; do
+for _ in 1 2 3; do
   if gcloud compute ssh "$INSTANCE" --zone="$ZONE" --project="$GCP_PROJECT" --quiet --command="true"; then
     ready=1
     break
   fi
-  sleep 10
+  sleep 5
 done
 if [[ "$ready" -ne 1 ]]; then
   echo "Could not SSH to ${INSTANCE}." >&2
   exit 1
 fi
 
-staging="$(mktemp -d)"
-trap 'rm -rf "$staging"' EXIT
-mkdir -p "$staging/site/Main" "$staging/site/Mobile"
-cp "$ROOT/index.html" "$ROOT/statistics.html" "$ROOT/styles.css" "$staging/site/"
-cp "$ROOT/Main/"* "$staging/site/Main/"
-cp "$ROOT/Mobile/"* "$staging/site/Mobile/"
-tar -C "$staging/site" -czf "$staging/site.tgz" .
-
 gcloud compute scp --zone="$ZONE" --project="$GCP_PROJECT" \
-  "$staging/site.tgz" "${INSTANCE}:/tmp/zhao-pengyou-site.tgz"
+  "$staging/zhao-pengyou-site.tgz" \
+  "$ROOT/deploy/install-on-instance.sh" \
+  "${INSTANCE}:/tmp/"
 
-gcloud compute ssh "$INSTANCE" --zone="$ZONE" --project="$GCP_PROJECT" --quiet --command="$(cat <<'EOF'
-set -euo pipefail
-sudo apt-get update
-sudo DEBIAN_FRONTEND=noninteractive apt-get install -y nginx
-sudo mkdir -p /var/www/html
-sudo tar -xzf /tmp/zhao-pengyou-site.tgz -C /var/www/html
-sudo chown -R www-data:www-data /var/www/html
-sudo nginx -t
-sudo systemctl enable nginx
-sudo systemctl restart nginx
-EOF
-)"
+gcloud compute ssh "$INSTANCE" --zone="$ZONE" --project="$GCP_PROJECT" --quiet \
+  --command="WEB_ROOT=$(printf '%q' "$WEB_ROOT") bash /tmp/install-on-instance.sh"
 
 ip="$(gcloud compute instances describe "$INSTANCE" \
   --zone="$ZONE" --project="$GCP_PROJECT" \
   --format='value(networkInterfaces[0].accessConfigs[0].natIP)')"
-echo "Site is at http://${ip}/"
+if [[ -n "$ip" ]]; then
+  echo "Site is at http://${ip}/"
+else
+  echo "Updated ${INSTANCE}. It has no external IP."
+fi
