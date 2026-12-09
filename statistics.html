@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zhao Pengyou — Statistics</title>
+  <meta name="description" content="Deal and hand probabilities for Zhao Pengyou (Finding Friends).">
+  <link rel="canonical" href="https://www.zhao-pengyou.com/statistics.html">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="index.html">
+      <span class="brand-mark" aria-hidden="true"><span>♠</span><span class="red">♥</span><span>♣</span><span class="red">♦</span></span>
+      <span class="brand-text">
+        <p class="brand-title">Zhao Pengyou</p>
+        <span class="brand-sub">Finding Friends</span>
+      </span>
+    </a>
+    <nav class="site-nav" aria-label="Primary">
+      <a href="index.html">Rules</a>
+      <a href="statistics.html" aria-current="page">Statistics</a>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="On this page">
+      <p>Sections</p>
+      <a href="#first-card">First card</a>
+      <a href="#levels">Different levels</a>
+      <a href="#pointless">Pointless hands</a>
+      <a href="#trump">Trump cards</a>
+    </nav>
+
+    <main class="content" id="content">
+      <h1>Statistics</h1>
+      <p class="lede">Probabilities for the standard five-player game with two decks.</p>
+
+      <section id="first-card">
+        <h2>The deal</h2>
+        <h3>First card flipped</h3>
+        <p>For the standard game of five players with two decks of cards, there are 108 cards that must be dealt. Each player receives 20 cards, with the bottom 8 left over. At the start of the game, when all players are on the 2s level, the chance that the first card drawn is a level card is:</p>
+        <p class="formula">
+          <span class="math">
+            <span><i>p</i><sub>1</sub> =</span>
+            <span class="frac"><span>8</span><span>108</span></span>
+            <span>≈ 7.41%</span>
+          </span>
+        </p>
+        <p>For the level card to be flipped on the second card draw, the first draw must not have been a level card. These events are not independent, thus:</p>
+        <p class="formula">
+          <span class="math">
+            <span><i>p</i><sub>2</sub> = (1 − <i>p</i><sub>1</sub>) ×</span>
+            <span class="frac"><span>8</span><span>107</span></span>
+          </span>
+        </p>
+        <p>To generalize for a specific card draw <i>n</i>, consider the sum probability that any previous card was a level card, and subtract this from 1 to establish that none of these events happened:</p>
+        <p class="formula">
+          <span class="math">
+            <span><i>p</i><sub>n</sub> = (1 − <span class="sum"><sup>n−1</sup><span>Σ</span><sub>i = 1</sub></span> <i>p</i><sub>i</sub>) ×</span>
+            <span class="frac"><span>8</span><span>108 − n + 1</span></span>
+          </span>
+        </p>
+        <p>The graph of these values shows the probability that any given card is the first that can be flipped.</p>
+        <p class="figure-note"><strong>Figure 1.</strong> Probability of card <i>n</i> being first flipped. The original graph image is not included in this repository.</p>
+      </section>
+
+      <section id="levels">
+        <h2>Players on different levels</h2>
+        <p>It takes slightly longer on average to reach the first level card when each player is on a different level. This is because when everyone is on the same level, a card that is not flipped is not anyone’s level card, so all eight of them must remain in the deck; whereas when players are on different levels, an unflipped card may be someone else’s level card, in which case there are fewer than eight remaining in the deck for them. When everyone is on the same level it is also possible, although highly unlikely, for all eight 2s to be in the bottom eight. This occurs less than once every billion hands.</p>
+      </section>
+
+      <section id="pointless">
+        <h2>Someone receives no point cards</h2>
+        <p>There are 24 point cards (84 non-point cards) in two decks. The probability that any given hand is pointless is:</p>
+        <p class="formula">
+          <span class="math">
+            <span><i>p</i><sub>pointless</sub> =</span>
+            <span class="prod">∏<sup>19</sup><sub>i = 0</sub></span>
+            <span class="frac"><span>84 − i</span><span>108 − i</span></span>
+            <span>≈ 0.3657%</span>
+          </span>
+        </p>
+        <p>A deal can be redone if any player receives a pointless hand. This probability is:</p>
+        <p class="formula">
+          <span class="math">
+            <span><i>p</i><sub>redeal</sub> = 1 − (1 −</span>
+            <span class="prod">∏<sup>19</sup><sub>i = 0</sub></span>
+            <span class="frac"><span>84 − i</span><span>108 − i</span></span>
+            <span>)<sup>5</sup> ≈ 0.3657%</span>
+          </span>
+        </p>
+        <p>The formula takes into account that for some hands, multiple people will receive no point cards, and considers the dealer’s hand before the bottom eight are picked up. About 1 in every 55 deals will result in a pointless hand.</p>
+      </section>
+
+      <section id="trump">
+        <h2>Number of trump cards received</h2>
+        <p>There are 36 trump cards each game, so every card dealt has a</p>
+        <p class="formula">
+          <span class="math">
+            <span class="frac"><span>36</span><span>108</span></span>
+            <span>≈ 33.3%</span>
+          </span>
+        </p>
+        <p>chance of being one. Calculating the likelihood of getting a certain number of trump cards is a combinatorial problem. For players other than the dealer, the probability of getting 6 trump cards, for example, is:</p>
+        <p class="formula">
+          <span class="math">
+            <span><i>p</i><sub>trump</sub>(6) =</span>
+            <span class="frac">
+              <span>
+                <span class="binom"><span class="paren">(</span><span class="frac"><span>36</span><span>6</span></span><span class="paren">)</span></span>
+                <span class="binom"><span class="paren">(</span><span class="frac"><span>72</span><span>14</span></span><span class="paren">)</span></span>
+              </span>
+              <span>
+                <span class="binom"><span class="paren">(</span><span class="frac"><span>108</span><span>20</span></span><span class="paren">)</span></span>
+              </span>
+            </span>
+          </span>
+        </p>
+        <p>Generalizing for <i>k</i> trump cards in a hand of 20 cards, the probability is:</p>
+        <p class="formula">
+          <span class="math">
+            <span><i>p</i><sub>trump</sub>(<i>k</i>) =</span>
+            <span class="frac">
+              <span>
+                <span class="binom"><span class="paren">(</span><span class="frac"><span>36</span><span><i>k</i></span></span><span class="paren">)</span></span>
+                <span class="binom"><span class="paren">(</span><span class="frac"><span>72</span><span>20 − <i>k</i></span></span><span class="paren">)</span></span>
+              </span>
+              <span>
+                <span class="binom"><span class="paren">(</span><span class="frac"><span>108</span><span>20</span></span><span class="paren">)</span></span>
+              </span>
+            </span>
+          </span>
+        </p>
+        <p>For the dealer, instead of 20 cards in the hand there are 28. The same comparison is graphed for both non-dealers and dealers in the original page.</p>
+        <p class="figure-note"><strong>Figure 2.</strong> Trump-count distribution for dealers and other players. The original graph image is not included in this repository.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer class="site-footer">
+    <p>Website by R. Lucas Thomas III. Statistics text last updated September 2018.</p>
+  </footer>
+</body>
+</html>
